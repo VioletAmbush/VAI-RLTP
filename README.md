@@ -1,4 +1,4 @@
-## VAI: Rogue-Lite Tarkov Project
+## VAI: Rogue-Lite Tapkov Project
 
 This mod is a Rogue-Lite conversion of the progression system.
 
