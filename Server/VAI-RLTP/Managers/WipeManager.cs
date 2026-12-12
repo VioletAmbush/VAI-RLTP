@@ -7,11 +7,13 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Utils;
+using SPTarkov.Server.Core.Extensions;
+using VAI.RLTP.Services;
 
 namespace VAI.RLTP.Managers;
 
 [Injectable(InjectionType.Singleton)]
-public sealed class WipeManager : AbstractModManager
+public sealed class WipeManager(InventoryService inventoryService) : AbstractModManager
 {
     protected override string ConfigName => "WipeConfig";
     private const string DefaultPocketsTemplateId = "627a4e6b255f7527fb05a0f6";
@@ -36,12 +38,12 @@ public sealed class WipeManager : AbstractModManager
             return;
         }
 
-        ClearProfileStash(profile);
+        ClearProfileStash(profile, sessionId);
 
         Constants.GetLogger().Info($"{Constants.ModTitle}: Stash wiped! C:");
     }
 
-    public void ClearProfileStash(PmcData profile)
+    public void ClearProfileStash(PmcData profile, MongoId? sessionId = null)
     {
         var inventory = profile.Inventory;
         if (inventory?.Items is null)
@@ -54,7 +56,7 @@ public sealed class WipeManager : AbstractModManager
         var equipmentId = EnsureEquipmentRoot(profile, items);
 
         var securedIds = GetSecuredIds(profile, pocketsTemplateId);
-        inventory.Items.RemoveAll(item => !securedIds.Contains(item.Id.ToString()));
+        inventoryService.RetainItems(profile, securedIds, sessionId);
 
         if (string.IsNullOrWhiteSpace(equipmentId))
         {
@@ -139,6 +141,7 @@ public sealed class WipeManager : AbstractModManager
         AddIfExists(securedIds, inventory.QuestRaidItems?.ToString());
         AddIfExists(securedIds, inventory.QuestStashItems?.ToString());
         AddIfExists(securedIds, inventory.SortingTable?.ToString());
+        AddIfExists(securedIds, inventory.HideoutCustomizationStashId?.ToString());
 
         foreach (var entry in inventory.HideoutAreaStashes)
         {
@@ -176,28 +179,7 @@ public sealed class WipeManager : AbstractModManager
             return;
         }
 
-        ids.Add(containerId);
-
-        for (var i = 0; i < 20; i++)
-        {
-            var count = ids.Count;
-
-            foreach (var item in items)
-            {
-                var parentId = item.ParentId;
-                if (string.IsNullOrWhiteSpace(parentId) || !ids.Contains(parentId))
-                {
-                    continue;
-                }
-
-                ids.Add(item.Id.ToString());
-            }
-
-            if (ids.Count == count)
-            {
-                break;
-            }
-        }
+        ids.UnionWith(items.GetItemWithChildren(new MongoId(containerId)).Select(item => item.Id.ToString()));
     }
 
     private static void AddIfExists(HashSet<string> ids, string? value)

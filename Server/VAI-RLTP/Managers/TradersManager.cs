@@ -20,16 +20,6 @@ public sealed class TradersManager(
     private readonly QuestsManager _questsManager = questsManager;
     private readonly List<JsonObject> _configs = [];
     private readonly ItemConfig _itemConfig = itemConfig;
-    private const int AmmoBatchSize = 30;
-    private static readonly HashSet<string> AmmoBatchTraderIds = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "54cb50c76803fa8b248b4571", // Prapor
-        "58330581ace78e27b8b10cee", // Skier
-        "5935c25fb3acc3127c3d8cd9", // Peacekeeper
-        "5a7c2eca46aef81a7ca2145d", // Mechanic
-        "5c0647fdd443bc2504c2d371"  // Jaeger
-    };
-
     protected override string ConfigName => "TradersConfig";
 
     public override int Priority => 3;
@@ -150,8 +140,6 @@ public sealed class TradersManager(
 
     private void SetTrader(Trader trader, JsonObject config)
     {
-        var applyAmmoBatching = ShouldBatchAmmo(trader);
-
         if (GetBool(config, "clearAssort"))
         {
             ReplaceAssort(trader);
@@ -200,7 +188,7 @@ public sealed class TradersManager(
                 {
                     ["presetId"] = presetId,
                     ["loyaltyLevel"] = 1
-                }, applyAmmoBatching);
+                });
             }
         }
 
@@ -208,7 +196,7 @@ public sealed class TradersManager(
         {
             foreach (var itemNode in items.OfType<JsonObject>())
             {
-                ProcessTraderItem(trader, config, itemNode, applyAmmoBatching);
+                ProcessTraderItem(trader, config, itemNode);
             }
         }
 
@@ -223,32 +211,32 @@ public sealed class TradersManager(
 
                 foreach (var itemNode in categoryItems.OfType<JsonObject>())
                 {
-                    ProcessTraderItem(trader, config, itemNode, applyAmmoBatching);
+                    ProcessTraderItem(trader, config, itemNode);
                 }
             }
         }
 
-        ApplyConfiguredAssortLimits(trader, config, applyAmmoBatching);
+        ApplyConfiguredAssortLimits(trader, config);
         Constants.GetLogger().Info($"{Constants.ModTitle}: Trader {trader.Base.Nickname} changes applied!");
     }
 
-    private void ProcessTraderItem(Trader trader, JsonObject traderConfig, JsonObject item, bool applyAmmoBatching)
+    private void ProcessTraderItem(Trader trader, JsonObject traderConfig, JsonObject item)
     {
         var presetId = item["presetId"]?.ToString();
         var itemTpl = item["itemTemplateId"]?.ToString();
 
         if (!Constants.AllPresetsUnconditional && !string.IsNullOrWhiteSpace(presetId))
         {
-            SetTraderPreset(trader, traderConfig, item, applyAmmoBatching);
+            SetTraderPreset(trader, traderConfig, item);
         }
 
         if (!string.IsNullOrWhiteSpace(itemTpl))
         {
-            SetTraderItem(trader, traderConfig, item, applyAmmoBatching);
+            SetTraderItem(trader, traderConfig, item);
         }
     }
 
-    private void SetTraderPreset(Trader trader, JsonObject traderConfig, JsonObject item, bool applyAmmoBatching)
+    private void SetTraderPreset(Trader trader, JsonObject traderConfig, JsonObject item)
     {
         var presetId = item["presetId"]?.ToString();
         if (string.IsNullOrWhiteSpace(presetId))
@@ -274,12 +262,12 @@ public sealed class TradersManager(
         trader.Assort.Items.AddRange(presetItems);
 
         SetLoyaltyLevel(trader, presetData.RootId, item);
-        SetTraderItemCount(item, trader, presetData.RootId, rootTemplateId, applyAmmoBatching);
+        SetTraderItemCount(item, trader, presetData.RootId);
         SetTraderItemPrice(item, trader, traderConfig, presetData.RootId, rootTemplateId);
         SetTraderItemQuest(item, trader, presetData.RootId, presetData);
     }
 
-    private void SetTraderItem(Trader trader, JsonObject traderConfig, JsonObject item, bool applyAmmoBatching)
+    private void SetTraderItem(Trader trader, JsonObject traderConfig, JsonObject item)
     {
         var templateId = item["itemTemplateId"]?.ToString();
         if (string.IsNullOrWhiteSpace(templateId) || !MongoId.IsValidMongoId(templateId))
@@ -288,8 +276,8 @@ public sealed class TradersManager(
         }
 
         var rootId = GenerateId();
-        var stackCount = ResolveStackCount(item, templateId, applyAmmoBatching) ?? 1;
-        var buyRestriction = ResolveBuyRestriction(item, templateId, stackCount);
+        var stackCount = GetItemCount(item) ?? 1;
+        var buyRestriction = stackCount;
 
         var newItem = new Item
         {
@@ -324,7 +312,7 @@ public sealed class TradersManager(
         trader.Assort.LoyalLevelItems[new MongoId(rootId)] = loyaltyLevel;
     }
 
-    private void SetTraderItemCount(JsonObject itemConfig, Trader trader, string rootId, string? templateId, bool applyAmmoBatching)
+    private void SetTraderItemCount(JsonObject itemConfig, Trader trader, string rootId)
     {
         if (!MongoId.IsValidMongoId(rootId))
         {
@@ -337,15 +325,10 @@ public sealed class TradersManager(
             return;
         }
 
-        var stackCount = ResolveStackCount(itemConfig, templateId, applyAmmoBatching);
-        if (stackCount is null)
-        {
-            return;
-        }
-
-        var buyRestriction = ResolveBuyRestriction(itemConfig, templateId, stackCount.Value);
+        var stackCount = GetItemCount(itemConfig) ?? 1;
+        var buyRestriction = stackCount;
         rootItem.Upd ??= new Upd();
-        rootItem.Upd.StackObjectsCount = stackCount.Value;
+        rootItem.Upd.StackObjectsCount = stackCount;
         rootItem.Upd.UnlimitedCount = true;
         rootItem.Upd.BuyRestrictionMax = buyRestriction;
         rootItem.Upd.BuyRestrictionCurrent = 0;
@@ -375,7 +358,6 @@ public sealed class TradersManager(
 
         var resolvedTemplateId = itemTemplateId ?? item["itemTemplateId"]?.ToString();
         var isAmmo = !string.IsNullOrWhiteSpace(resolvedTemplateId) && Helper.IsAmmo(resolvedTemplateId);
-        var stackCount = ResolveStackCount(item, resolvedTemplateId, ShouldBatchAmmo(trader)) ?? 1;
 
         var priceArray = new List<BarterScheme>();
         if (item["price"] is JsonArray priceConfig)
@@ -404,20 +386,11 @@ public sealed class TradersManager(
                     countValue *= moneyMultiplier.Value;
                 }
 
-                if (isAmmo)
-                {
-                    countValue *= stackCount;
-                }
-
-                var count = isAmmo && Helper.IsMoney(priceTpl)
-                    ? (int)Math.Round(countValue, MidpointRounding.AwayFromZero)
-                    : (int)Math.Ceiling(countValue);
-                if (count < 1)
-                {
-                    count = 1;
-                }
-
-                priceEntry.Count = count;
+                // Currency prices for loose rounds may be fractional (e.g. $0.83).
+                // The native purchase flow applies the selected quantity and payment rules.
+                priceEntry.Count = isAmmo && Helper.IsMoney(priceTpl)
+                    ? countValue
+                    : Math.Max(1, Math.Ceiling(countValue));
 
                 if (priceTpl == "59f32bb586f774757e1e8442")
                 {
@@ -445,45 +418,6 @@ public sealed class TradersManager(
         }
 
         trader.Assort.BarterScheme[new MongoId(rootId)] = new List<List<BarterScheme>> { priceArray };
-    }
-
-    private int? ResolveStackCount(JsonObject itemConfig, string? templateId, bool applyAmmoBatching)
-    {
-        if (string.IsNullOrWhiteSpace(templateId))
-        {
-            return GetItemCount(itemConfig);
-        }
-
-        if (applyAmmoBatching && Helper.IsAmmo(templateId))
-        {
-            return ResolveAmmoStackCount(templateId);
-        }
-
-        return GetItemCount(itemConfig) ?? 1;
-    }
-
-    private int ResolveBuyRestriction(JsonObject itemConfig, string? templateId, int stackCount)
-    {
-        var configCount = GetItemCount(itemConfig);
-        if (configCount is null)
-        {
-            return stackCount;
-        }
-
-        if (!string.IsNullOrWhiteSpace(templateId) && Helper.IsAmmo(templateId) && stackCount > 0)
-        {
-            var stacks = (int)Math.Ceiling(configCount.Value / (double)stackCount);
-            return Math.Max(stacks, 1);
-        }
-
-        return Math.Max(configCount.Value, stackCount);
-    }
-
-    private static int ResolveAmmoStackCount(string templateId)
-    {
-        var maxStack = Helper.GetStackMaxSize(templateId, AmmoBatchSize);
-        var count = Math.Min(AmmoBatchSize, maxStack);
-        return count < 1 ? 1 : count;
     }
 
     private void SetTraderItemQuest(JsonObject item, Trader trader, string rootId, PresetsManager.PresetData? presetData = null)
@@ -575,7 +509,7 @@ public sealed class TradersManager(
         trader.Base.ItemsBuy.IdList = new HashSet<MongoId>();
     }
 
-    private void ApplyConfiguredAssortLimits(Trader trader, JsonObject config, bool applyAmmoBatching)
+    private void ApplyConfiguredAssortLimits(Trader trader, JsonObject config)
     {
         var overrides = new Dictionary<string, (int StackCount, int BuyRestriction)>(StringComparer.OrdinalIgnoreCase);
 
@@ -583,7 +517,7 @@ public sealed class TradersManager(
         {
             foreach (var itemNode in items.OfType<JsonObject>())
             {
-                AddAssortOverride(overrides, itemNode, applyAmmoBatching);
+                AddAssortOverride(overrides, itemNode);
             }
         }
 
@@ -598,7 +532,7 @@ public sealed class TradersManager(
 
                 foreach (var itemNode in categoryItems.OfType<JsonObject>())
                 {
-                    AddAssortOverride(overrides, itemNode, applyAmmoBatching);
+                    AddAssortOverride(overrides, itemNode);
                 }
             }
         }
@@ -633,23 +567,9 @@ public sealed class TradersManager(
             item.Upd.BuyRestrictionMax = data.BuyRestriction;
             item.Upd.BuyRestrictionCurrent = 0;
         }
-
-        var overrideMap = ModContext.Current.AssortOverrides;
-        var traderKeyPrefix = $"{trader.Base.Id}:";
-        var staleKeys = overrideMap.Keys.Where(key => key.StartsWith(traderKeyPrefix, StringComparison.OrdinalIgnoreCase)).ToList();
-        foreach (var key in staleKeys)
-        {
-            overrideMap.Remove(key);
-        }
-
-        foreach (var (templateId, data) in overrides)
-        {
-            overrideMap[$"{trader.Base.Id}:{templateId}"] = data;
-        }
     }
 
-
-    private void AddAssortOverride(Dictionary<string, (int StackCount, int BuyRestriction)> overrides, JsonObject item, bool applyAmmoBatching)
+    private void AddAssortOverride(Dictionary<string, (int StackCount, int BuyRestriction)> overrides, JsonObject item)
     {
         var templateId = item["itemTemplateId"]?.ToString();
         if (string.IsNullOrWhiteSpace(templateId) || !MongoId.IsValidMongoId(templateId))
@@ -662,15 +582,9 @@ public sealed class TradersManager(
             return;
         }
 
-        var stackCount = ResolveStackCount(item, templateId, applyAmmoBatching) ?? 1;
-        var buyRestriction = ResolveBuyRestriction(item, templateId, stackCount);
+        var stackCount = GetItemCount(item) ?? 1;
+        var buyRestriction = stackCount;
         overrides[templateId] = (stackCount, buyRestriction);
-    }
-
-    private static bool ShouldBatchAmmo(Trader trader)
-    {
-        var id = trader.Base.Id.ToString();
-        return !string.IsNullOrWhiteSpace(id) && AmmoBatchTraderIds.Contains(id);
     }
 
     private static bool GetBool(JsonObject obj, string key)

@@ -7,6 +7,7 @@
     "areaTypes": {
         "0": {
             "description": "VENTS",
+            "effectDescription": "Grants USD after successful extration.",
             "stageItemRequirements": {
                 "1": [
                     {
@@ -127,6 +128,7 @@
         },
         "1": {
             "description": "SECURITY",
+            "effectDescription": "Grants RUB after successful extration.",
             "stageItemRequirements": {
                 "1": [
                     {
@@ -260,6 +262,7 @@
         },
         "2": {
             "description": "LAVATORY",
+            "effectDescription": "Grants fabrics for gear barters after death. Crafts storage containers.",
             "clearCrafts": true,
             "stageItemRequirements": {
                 "1": [
@@ -1142,6 +1145,7 @@
         },
         "4": {
             "description": "GENERATOR",
+            "effectDescription": "Powers the hideout. Grants items for weapon barter after death.",
             "stageItemRequirements": {
                 "1": [
                     {
@@ -1368,6 +1372,7 @@
         },
         "5": {
             "description": "HEATING",
+            "effectDescription": "Grants items for magazines barter after death.",
             "stageItemRequirements": {
                 "1": [
                     {
@@ -1544,6 +1549,7 @@
         },
         "6": {
             "description": "WATER_COLLECTOR",
+            "effectDescription": "Grants alcohol after death.",
             "stageItemRequirements": {
                 "1": [
                     {
@@ -1718,6 +1724,7 @@
         },
         "7": {
             "description": "MEDSTATION",
+            "effectDescription": "Grants medical supplies after death; Crafts healing and surgery supplies.",
             "clearCrafts": true,
             "stageItemRequirements": {
                 "1": [
@@ -2219,6 +2226,7 @@
         },
         "8": {
             "description": "NUTRITION_UNIT",
+            "effectDescription": "Grants food and drinks after death.",
             "clearCrafts": true,
             "stageItemRequirements": {
                 "1": [
@@ -2562,6 +2570,7 @@
         },
         "9": {
             "description": "REST_SPACE",
+            "effectDescription": "Grants items for headphones/NVG barters after death; Crafts modified magazines.",
             "stageItemRequirements": {
                 "1": [
                     {
@@ -3016,6 +3025,7 @@
         },
         "10": {
             "description": "WORKBENCH",
+            "effectDescription": "Grants items for weapon barters after death. Crafts weapon conversions.",
             "clearCrafts": true,
             "stageItemRequirements": {
                 "1": [
@@ -5757,6 +5767,7 @@
         },
         "11": {
             "description": "INTEL_CENTER",
+            "effectDescription": "Grants labs access keycards after death. Converts valuables into roubles.",
             "clearCrafts": true,
             "stageItemRequirements": {
                 "1": [
@@ -6164,6 +6175,7 @@
         },
         "12": {
             "description": "SHOOTING_RANGE",
+            "effectDescription": "Provides a shooting range; Grants items for grenade barters.",
             "stageItemRequirements": {
                 "1": [
                     {
@@ -6461,6 +6473,7 @@
         },
         "15": {
             "description": "ILLUMINATION",
+            "effectDescription": "Grants EUR after successful extration.",
             "stageItemRequirements": {
                 "1": [
                     {
@@ -6559,6 +6572,7 @@
         },
         "18": {
             "description": "SOLAR_POWER",
+            "effectDescription": "Reduces generator fuel use. Grants items for grenade launcher barters after death.",
             "stageSurviveBonuses": {},
             "stageDeathBonuses": {
                 "1": [
@@ -6581,6 +6595,8 @@
         },
         "19": {
             "description": "BOOZE_GENERATOR",
+            "effectDescription": "Grants one bottle of moonshine after death.",
+            "effectBonusId": "5d8b82b854358e8b7383cf4f",
             "clearCrafts": true,
             "stageSurviveBonuses": {},
             "stageDeathBonuses": {

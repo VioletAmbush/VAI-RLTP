@@ -28,7 +28,6 @@ public sealed class ModContext
 
     public string ModPath { get; }
     public string ConfigPath { get; }
-    public Dictionary<string, (int StackCount, int BuyRestriction)> AssortOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public ModContext(
         ModHelper modHelper,

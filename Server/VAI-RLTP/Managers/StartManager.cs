@@ -5,17 +5,18 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Utils;
+using VAI.RLTP.Services;
 
 namespace VAI.RLTP.Managers;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class StartManager(
     HideoutManager hideoutManager,
-    ProfilesManager profilesManager) : AbstractModManager
+    ProfilesManager profilesManager,
+    InventoryService inventoryService) : AbstractModManager
 {
     private readonly HideoutManager _hideoutManager = hideoutManager;
     private readonly ProfilesManager _profilesManager = profilesManager;
-    private bool _anyItemGiven;
 
     protected override string ConfigName => "StartConfig";
 
@@ -26,14 +27,7 @@ public sealed class StartManager(
             return;
         }
 
-        _anyItemGiven = false;
-
         FillStash(results, sessionId);
-
-        if (_anyItemGiven)
-        {
-            Constants.GetLogger().Info($"{Constants.ModTitle}: Starting items given!");
-        }
     }
 
     private void FillStash(JsonObject results, MongoId sessionId)
@@ -50,8 +44,7 @@ public sealed class StartManager(
             return;
         }
 
-        var databaseTables = ModContext.Current;
-        var items = inventory.Items;
+        var rewards = new List<Item>();
         var stashId = inventory.Stash?.ToString() ?? string.Empty;
 
         var result = results["result"]?.ToString();
@@ -70,7 +63,7 @@ public sealed class StartManager(
                 var level = area.Level?.ToString() ?? string.Empty;
 
                 var bonuses = _hideoutManager.GetAreaBonus(type, level, bonusTarget, ModContext.Current.RandomUtil);
-                AddAreaBonuses(items, stashId, bonuses);
+                AddAreaBonuses(rewards, stashId, bonuses);
             }
         }
 
@@ -80,13 +73,14 @@ public sealed class StartManager(
         var profileBonuses = _profilesManager.GetProfileBonus(gameVersion, bonusTarget, stashId);
         if (profileBonuses.Count > 0)
         {
-            items.AddRange(profileBonuses);
-            _anyItemGiven = true;
+            rewards.AddRange(profileBonuses);
         }
 
-        TryAddSurviveRubles(items, stashId, bonusTarget);
-
-        Helper.FillLocations(profile, databaseTables);
+        TryAddSurviveRubles(inventory.Items.Concat(rewards).ToList(), rewards, stashId, bonusTarget);
+        if (inventoryService.GrantRewards(profile, sessionId, rewards) > 0)
+        {
+            Constants.GetLogger().Info($"{Constants.ModTitle}: Starting items given!");
+        }
     }
 
     private void AddAreaBonuses(List<Item> items, string stashId, List<AreaBonus> bonuses)
@@ -128,7 +122,6 @@ public sealed class StartManager(
                 }
 
                 items.Add(item);
-                _anyItemGiven = true;
             }
             else
             {
@@ -143,13 +136,12 @@ public sealed class StartManager(
                     };
 
                     items.Add(item);
-                    _anyItemGiven = true;
                 }
             }
         }
     }
 
-    private void TryAddSurviveRubles(List<Item> items, string stashId, string bonusTarget)
+    private void TryAddSurviveRubles(List<Item> items, List<Item> rewards, string stashId, string bonusTarget)
     {
         if (bonusTarget != "survive")
         {
@@ -189,8 +181,7 @@ public sealed class StartManager(
             }
         };
 
-        items.Add(rubles);
-        _anyItemGiven = true;
+        rewards.Add(rubles);
     }
 
     private static MongoId GenerateId()

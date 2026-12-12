@@ -124,14 +124,16 @@
             "id": "9492325676675641453fd84b",
             "traderAcr": "p",
             "description" : "Required for T2 mastery quests\n",
-            "kills": 20,
+            "kills": 15,
 
             "startQuestRequirements": [
                 "910f80973703a94325e8c3b1"
             ],
 
             "scavTypes": [
-                "bossBully"
+                "bossBully",
+                "bossKojaniy",
+                "bossPartisan"
             ],
         
             "rewards": [
@@ -1536,14 +1538,16 @@
             "id": "6d508d622f86e7098e4602df",
             "traderAcr": "p",
             "description" : "Required for T3 mastery quests\n",
-            "kills": 30,
+            "kills": 20,
 
             "startQuestRequirements": [
                 "c2783cddebc45e581e01a153"
             ],
 
             "scavTypes": [
-                "bossSanitar"
+                "bossSanitar",
+                "bossTagilla",
+                "bossKolontay"
             ],
         
             "rewards": [
@@ -4455,7 +4459,11 @@
             ],
 
             "scavTypes": [
-                "bossGluhar"
+                "bossGluhar",
+                "bossKilla",
+                "bossKnight",
+                "followerBigPipe",
+                "followerBirdEye"
             ],
         
             "rewards": [
@@ -7973,7 +7981,9 @@
             ],
 
             "scavTypes": [
-                "bossBoar"
+                "bossBoar",
+                "bossZryachiy",
+                "sectantPriest"
             ],
         
             "rewards": [

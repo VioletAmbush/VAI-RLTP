@@ -9,6 +9,7 @@ using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Utils.Cloners;
 using VAI.RLTP.Routers;
+using VAI.RLTP.Services;
 
 namespace VAI.RLTP.Managers;
 
@@ -18,7 +19,8 @@ public sealed class ProfilesManager(
     PresetsManager presetsManager,
     LocaleManager localeManager,
     ICloner cloner,
-    SaveServer saveServer) : AbstractModManager
+    SaveServer saveServer,
+    InventoryService inventoryService) : AbstractModManager
 {
     private readonly WipeManager _wipeManager = wipeManager;
     private readonly PresetsManager _presetsManager = presetsManager;
@@ -95,7 +97,7 @@ public sealed class ProfilesManager(
 
         if (isRliteProfile)
         {
-            if (TryFixStashLocations(profile))
+            if (inventoryService.RepairMissingLocations(profile, sessionId))
             {
                 dirty = true;
             }
@@ -266,18 +268,19 @@ public sealed class ProfilesManager(
         var items = inventory.Items;
         var stashId = inventory.Stash?.ToString() ?? string.Empty;
 
-        items.RemoveAll(item => string.Equals(item.ParentId, stashId, StringComparison.OrdinalIgnoreCase));
+        inventoryService.RemoveTrees(character, items.Where(item => item.ParentId == stashId).Select(item => item.Id).ToHashSet());
 
         if (config["clearAllItems"]?.GetValue<bool>() == true)
         {
-            items.RemoveAll(item =>
+            var toRemove = items.Where(item =>
             {
                 var slotId = item.SlotId;
                 var parentId = item.ParentId;
                 return string.Equals(slotId, "Scabbard", StringComparison.OrdinalIgnoreCase)
                        || string.Equals(slotId, "SecuredContainer", StringComparison.OrdinalIgnoreCase)
                        || string.Equals(parentId, stashId, StringComparison.OrdinalIgnoreCase);
-            });
+            }).Select(item => item.Id).ToHashSet();
+            inventoryService.RemoveTrees(character, toRemove);
         }
 
         if (character.Info != null)
@@ -328,10 +331,12 @@ public sealed class ProfilesManager(
 
         if (config["items"] is JsonArray itemConfigs)
         {
+            var configuredItems = new List<Item>();
             foreach (var itemConfig in itemConfigs.OfType<JsonObject>())
             {
-                AddConfiguredItem(itemConfig, items, stashId);
+                AddConfiguredItem(itemConfig, configuredItems, stashId);
             }
+            inventoryService.AddTemplateItems(character, configuredItems);
         }
 
         if (config["skills"] is JsonObject skillsConfig && character.Skills != null)
@@ -357,7 +362,7 @@ public sealed class ProfilesManager(
             character.Skills.Points = 0;
         }
 
-        Helper.FillLocations(character, DatabaseTables);
+        inventoryService.RepairMissingLocations(character);
     }
 
     private static int? GetIntValue(JsonNode? node)
@@ -557,31 +562,6 @@ public sealed class ProfilesManager(
         }
 
         return added;
-    }
-
-    private bool TryFixStashLocations(PmcData profile)
-    {
-        var inventory = profile.Inventory;
-        if (inventory?.Items is null)
-        {
-            return false;
-        }
-
-        var stashId = inventory.Stash?.ToString();
-        if (string.IsNullOrWhiteSpace(stashId))
-        {
-            return false;
-        }
-
-        var needsFix = inventory.Items.Any(item =>
-            string.Equals(item.ParentId, stashId, StringComparison.OrdinalIgnoreCase) && item.Location is null);
-        if (!needsFix)
-        {
-            return false;
-        }
-
-        Helper.FillLocations(profile, DatabaseTables);
-        return true;
     }
 
     public bool NormalizeCustomQuestStatuses(PmcData? profile)

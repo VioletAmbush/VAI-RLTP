@@ -6,6 +6,7 @@ using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Servers;
 using VAI.RLTP.Routers;
+using VAI.RLTP.Services;
 
 namespace VAI.RLTP.Managers;
 
@@ -14,7 +15,8 @@ public sealed class DeathManager(
     WipeManager wipeManager,
     HealingManager healingManager,
     StartManager startManager,
-    SaveServer saveServer) : AbstractModManager
+    SaveServer saveServer,
+    FikaRaidGuard fikaRaidGuard) : AbstractModManager
 {
     private readonly WipeManager _wipeManager = wipeManager;
     private readonly HealingManager _healingManager = healingManager;
@@ -32,6 +34,13 @@ public sealed class DeathManager(
 
         var results = GetResultsNode(info);
         if (results is null || !IsVaiProfile(results))
+        {
+            return;
+        }
+
+        // Fika skips its profile save for spectators; our separate route hook must
+        // also skip wipes, healing, rewards and saving for those requests.
+        if (fikaRaidGuard.ShouldSkipRaidEnd(sessionId))
         {
             return;
         }

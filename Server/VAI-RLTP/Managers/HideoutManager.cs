@@ -1,14 +1,16 @@
 using System.Text.Json.Nodes;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
+using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Utils;
 
 namespace VAI.RLTP.Managers;
 
 [Injectable(InjectionType.Singleton)]
-public sealed class HideoutManager : AbstractModManager
+public sealed class HideoutManager(LocaleManager localeManager) : AbstractModManager
 {
     protected override string ConfigName => "HideoutConfig";
 
@@ -58,9 +60,49 @@ public sealed class HideoutManager : AbstractModManager
             ApplyStageItemRequirements(area, areaConfig);
             ApplyStageAreaRequirements(area, areaConfig);
             ApplyStageCrafts(hideout, area, areaConfig);
+            ApplyEffectDescription(area, areaConfig);
         }
 
         Constants.GetLogger().Info($"{Constants.ModTitle}: Hideout changes applied!");
+    }
+
+    private void ApplyEffectDescription(HideoutArea area, JsonObject areaConfig)
+    {
+        var description = areaConfig["effectDescription"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(description) || area.Stages is null || !area.Stages.TryGetValue("1", out var firstStage))
+        {
+            return;
+        }
+
+        var areaType = (int)area.Type!.Value;
+        foreach (var stageKey in area.Stages.Keys)
+        {
+            if (int.TryParse(stageKey, out var level) && level > 0)
+            {
+                localeManager.SetENLocale($"hideout_area_{areaType}_stage_{stageKey}_description", description);
+            }
+        }
+
+        // Current-level effects include earlier stages. Add the summary once so it does not accumulate.
+        // An existing TextBonus can be reused when its original description no longer applies.
+        var bonusId = new MongoId(areaConfig["effectBonusId"]?.GetValue<string>()
+            ?? Helper.GenerateSha256Id($"RLTP_hideout_{areaType}_effect"));
+        firstStage.Bonuses ??= [];
+        if (!firstStage.Bonuses.Any(bonus => bonus.Id == bonusId))
+        {
+            firstStage.Bonuses.Add(new Bonus
+            {
+                Id = bonusId,
+                Type = BonusType.TextBonus,
+                Value = 0,
+                IsPassive = true,
+                IsProduction = false,
+                IsVisible = true,
+                Icon = "/files/Hideout/icon_hideout_createitem_generic.png"
+            });
+        }
+
+        localeManager.SetENLocale($"hideout_{bonusId}", description);
     }
 
     public List<AreaBonus> GetAreaBonus(string type, string stage, string target, RandomUtil randomUtil)

@@ -5,11 +5,13 @@ using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Utils.Cloners;
+using SPTarkov.Server.Core.Models.Spt.Mod;
+using SPTarkov.Server.Core.Services.Modding.Custom;
 
 namespace VAI.RLTP.Managers;
 
 [Injectable(InjectionType.Singleton)]
-public sealed class ItemsManager(LocaleManager localeManager, ICloner cloner) : AbstractModManager
+public sealed class ItemsManager(LocaleManager localeManager, ICloner cloner, CustomItemService customItems) : AbstractModManager
 {
     private readonly LocaleManager _localeManager = localeManager;
     private readonly ICloner _cloner = cloner;
@@ -123,16 +125,24 @@ public sealed class ItemsManager(LocaleManager localeManager, ICloner cloner) : 
             return;
         }
 
-        items[new MongoId(newId)] = newItem;
+        var result = customItems.CreateItem(new NewItemDetails
+        {
+            NewItem = newItem,
+            AddToHandbook = false,
+            AddToFleaPriceDb = false,
+            AddToWeaponShelf = false,
+            Locales = itemConfig["copyLocale"]?.GetValue<bool>() == true
+                ? GetItemLocales(copyTemplateId, itemConfig["modTitle"]?.ToString())
+                : new Dictionary<string, LocaleDetails>()
+        }, typeof(ItemsManager).Assembly);
+        if (!result.Success)
+        {
+            throw new InvalidOperationException($"RLTP could not register item {newId}: {string.Join("; ", result.Errors)}");
+        }
 
         if (itemConfig["slotId"] != null)
         {
             AddSlotFilter(newId, itemConfig["slotId"]?.ToString() ?? string.Empty);
-        }
-
-        if (itemConfig["copyLocale"]?.GetValue<bool>() == true)
-        {
-            CopyLocale(copyTemplateId, newId, itemConfig["modTitle"]?.ToString());
         }
     }
 
@@ -184,7 +194,7 @@ public sealed class ItemsManager(LocaleManager localeManager, ICloner cloner) : 
         }
     }
 
-    private void CopyLocale(string copyTemplateId, string newId, string? modTitle)
+    private Dictionary<string, LocaleDetails> GetItemLocales(string copyTemplateId, string? modTitle)
     {
         var name = _localeManager.GetENLocale($"{copyTemplateId} Name");
         var description = _localeManager.GetENLocale($"{copyTemplateId} Description");
@@ -196,12 +206,13 @@ public sealed class ItemsManager(LocaleManager localeManager, ICloner cloner) : 
             description = $"{description} {modTitle}";
         }
 
-        _localeManager.SetENLocale($"{newId} Name", name);
-        _localeManager.SetENLocale($"{newId} Description", description);
-        _localeManager.SetENLocale($"{newId} ShortName", shortName);
+        return new Dictionary<string, LocaleDetails>
+        {
+            ["en"] = new() { Name = name, Description = description, ShortName = shortName }
+        };
     }
 
-    private void SetObjectProperties(JsonObject item, JsonObject config)
+    internal static void SetObjectProperties(JsonObject item, JsonObject config)
     {
         foreach (var (changeKey, changeNode) in config)
         {

@@ -15,7 +15,6 @@ public static class Constants
     public static bool EasyQuests = false;
     public static bool PrintQuestCount = false;
     public static bool PrintPresetCount = false;
-    public static bool PrintAmmoBatchDebug = false;
     public static bool InstantCrafting = false;
     public static bool EasyCrafting = false;
 
